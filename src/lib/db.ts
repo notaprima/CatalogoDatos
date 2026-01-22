@@ -39,6 +39,31 @@ export async function getConnection(): Promise<sql.ConnectionPool> {
 
 // Script SQL para crear las tablas del catálogo
 export const createTablesScript = `
+-- Tabla para categorías del catálogo
+IF NOT EXISTS (SELECT * FROM sys.tables WHERE name='CatalogoCategorias' AND schema_id = SCHEMA_ID('CatalogoDatos'))
+CREATE TABLE [CatalogoDatos].[CatalogoCategorias] (
+    Id INT IDENTITY(1,1) PRIMARY KEY,
+    Nombre NVARCHAR(100) NOT NULL UNIQUE,
+    Descripcion NVARCHAR(500),
+    FechaCreacion DATETIME DEFAULT GETDATE()
+);
+
+-- Insertar categorías predeterminadas si la tabla está vacía
+IF NOT EXISTS (SELECT * FROM [CatalogoDatos].[CatalogoCategorias])
+BEGIN
+    INSERT INTO [CatalogoDatos].[CatalogoCategorias] (Nombre, Descripcion) VALUES
+    ('Ventas', 'Tablas relacionadas con ventas y transacciones comerciales'),
+    ('Clientes', 'Información de clientes y contactos'),
+    ('Productos', 'Catálogo de productos y servicios'),
+    ('Financiero', 'Datos financieros y contables'),
+    ('RRHH', 'Recursos humanos y gestión de personal'),
+    ('Logística', 'Gestión de almacenes y envíos'),
+    ('Marketing', 'Campañas y análisis de marketing'),
+    ('Dimensión', 'Tablas dimensionales del Data Warehouse'),
+    ('Hecho', 'Tablas de hechos del Data Warehouse'),
+    ('Maestros', 'Datos maestros y de referencia');
+END
+
 -- Tabla para almacenar información de las tablas del catálogo
 IF NOT EXISTS (SELECT * FROM sys.tables WHERE name='CatalogoTablas' AND schema_id = SCHEMA_ID('CatalogoDatos'))
 CREATE TABLE [CatalogoDatos].[CatalogoTablas] (

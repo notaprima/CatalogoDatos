@@ -1,13 +1,18 @@
 'use client';
 
 import { useState, useEffect, useCallback } from 'react';
-import { Plus, Database, Loader2 } from 'lucide-react';
+import { Plus, Database, Loader2, LayoutGrid, List } from 'lucide-react';
 import SearchBar from '@/components/SearchBar';
 import FilterPanel from '@/components/FilterPanel';
 import TableCard from '@/components/TableCard';
 import TableForm from '@/components/TableForm';
 import ConfirmDialog from '@/components/ConfirmDialog';
+import AsistenteIA from '@/components/AsistenteIA';
 import { Tabla } from '@/types';
+
+type VistaTabla = 'cards' | 'lista';
+type OrdenColumna = 'nombre' | 'esquema' | 'categoria' | 'tipoTabla' | 'areaNegocio';
+type DireccionOrden = 'asc' | 'desc';
 
 export default function Home() {
   const [tablas, setTablas] = useState<Tabla[]>([]);
@@ -24,6 +29,9 @@ export default function Home() {
   const [selectedAreaNegocio, setSelectedAreaNegocio] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [vistaActual, setVistaActual] = useState<VistaTabla>('cards');
+  const [ordenColumna, setOrdenColumna] = useState<OrdenColumna>('nombre');
+  const [direccionOrden, setDireccionOrden] = useState<DireccionOrden>('asc');
   
   const [showTableForm, setShowTableForm] = useState(false);
   const [editingTabla, setEditingTabla] = useState<Tabla | undefined>();
@@ -173,6 +181,47 @@ export default function Home() {
     setSelectedAreaNegocio('');
   };
 
+  const handleOrdenar = (columna: OrdenColumna) => {
+    if (ordenColumna === columna) {
+      setDireccionOrden(direccionOrden === 'asc' ? 'desc' : 'asc');
+    } else {
+      setOrdenColumna(columna);
+      setDireccionOrden('asc');
+    }
+  };
+
+  const tablasOrdenadas = [...tablas].sort((a, b) => {
+    let valorA = '';
+    let valorB = '';
+
+    switch (ordenColumna) {
+      case 'nombre':
+        valorA = a.nombre.toLowerCase();
+        valorB = b.nombre.toLowerCase();
+        break;
+      case 'esquema':
+        valorA = a.esquema.toLowerCase();
+        valorB = b.esquema.toLowerCase();
+        break;
+      case 'categoria':
+        valorA = (a.categoria || '').toLowerCase();
+        valorB = (b.categoria || '').toLowerCase();
+        break;
+      case 'tipoTabla':
+        valorA = (a.tipoTabla || '').toLowerCase();
+        valorB = (b.tipoTabla || '').toLowerCase();
+        break;
+      case 'areaNegocio':
+        valorA = (a.areaNegocio || '').toLowerCase();
+        valorB = (b.areaNegocio || '').toLowerCase();
+        break;
+    }
+
+    if (valorA < valorB) return direccionOrden === 'asc' ? -1 : 1;
+    if (valorA > valorB) return direccionOrden === 'asc' ? 1 : -1;
+    return 0;
+  });
+
   return (
     <main className="min-h-screen bg-gray-50">
       {/* Header */}
@@ -186,17 +235,46 @@ export default function Home() {
                 <p className="text-sm text-gray-500">Data Warehouse - SQL Server</p>
               </div>
             </div>
-            <button
-              onClick={() => {
-                setEditingTabla(undefined);
-                setShowTableForm(true);
-              }}
-              className="px-4 py-2 bg-primary-600 hover:bg-primary-700 text-white rounded-lg 
-                         transition-colors flex items-center gap-2"
-            >
-              <Plus className="h-4 w-4" />
-              Nueva Tabla
-            </button>
+            <div className="flex items-center gap-3">
+              {/* Botones de cambio de vista */}
+              <div className="flex items-center border border-gray-300 rounded-lg overflow-hidden">
+                <button
+                  onClick={() => setVistaActual('cards')}
+                  className={`px-3 py-2 flex items-center gap-2 transition-colors ${
+                    vistaActual === 'cards' 
+                      ? 'bg-primary-600 text-white' 
+                      : 'bg-white text-gray-700 hover:bg-gray-50'
+                  }`}
+                  title="Vista de tarjetas"
+                >
+                  <LayoutGrid className="h-4 w-4" />
+                  <span className="text-sm">Tarjetas</span>
+                </button>
+                <button
+                  onClick={() => setVistaActual('lista')}
+                  className={`px-3 py-2 flex items-center gap-2 transition-colors border-l border-gray-300 ${
+                    vistaActual === 'lista' 
+                      ? 'bg-primary-600 text-white' 
+                      : 'bg-white text-gray-700 hover:bg-gray-50'
+                  }`}
+                  title="Vista de lista"
+                >
+                  <List className="h-4 w-4" />
+                  <span className="text-sm">Lista</span>
+                </button>
+              </div>
+              <button
+                onClick={() => {
+                  setEditingTabla(undefined);
+                  setShowTableForm(true);
+                }}
+                className="px-4 py-2 bg-primary-600 hover:bg-primary-700 text-white rounded-lg 
+                           transition-colors flex items-center gap-2"
+              >
+                <Plus className="h-4 w-4" />
+                Nueva Tabla
+              </button>
+            </div>
           </div>
         </div>
       </header>
@@ -266,9 +344,9 @@ export default function Home() {
                   </button>
                 )}
               </div>
-            ) : (
+            ) : vistaActual === 'cards' ? (
               <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-2">
-                {tablas.map((tabla) => (
+                {tablasOrdenadas.map((tabla) => (
                   <TableCard
                     key={tabla.id}
                     tabla={tabla}
@@ -279,6 +357,95 @@ export default function Home() {
                     }}
                   />
                 ))}
+              </div>
+            ) : (
+              <div className="bg-white rounded-lg shadow overflow-hidden">
+                <table className="min-w-full divide-y divide-gray-200">
+                  <thead className="bg-gray-50">
+                    <tr>
+                      <th 
+                        onClick={() => handleOrdenar('esquema')}
+                        className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider cursor-pointer hover:bg-gray-100 select-none"
+                      >
+                        <div className="flex items-center gap-1">
+                          Esquema
+                          {ordenColumna === 'esquema' && (
+                            <span>{direccionOrden === 'asc' ? '↑' : '↓'}</span>
+                          )}
+                        </div>
+                      </th>
+                      <th 
+                        onClick={() => handleOrdenar('nombre')}
+                        className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider cursor-pointer hover:bg-gray-100 select-none"
+                      >
+                        <div className="flex items-center gap-1">
+                          Nombre
+                          {ordenColumna === 'nombre' && (
+                            <span>{direccionOrden === 'asc' ? '↑' : '↓'}</span>
+                          )}
+                        </div>
+                      </th>
+                      <th 
+                        onClick={() => handleOrdenar('categoria')}
+                        className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider cursor-pointer hover:bg-gray-100 select-none"
+                      >
+                        <div className="flex items-center gap-1">
+                          Categoría
+                          {ordenColumna === 'categoria' && (
+                            <span>{direccionOrden === 'asc' ? '↑' : '↓'}</span>
+                          )}
+                        </div>
+                      </th>
+                      <th 
+                        onClick={() => handleOrdenar('tipoTabla')}
+                        className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider cursor-pointer hover:bg-gray-100 select-none"
+                      >
+                        <div className="flex items-center gap-1">
+                          Tipo
+                          {ordenColumna === 'tipoTabla' && (
+                            <span>{direccionOrden === 'asc' ? '↑' : '↓'}</span>
+                          )}
+                        </div>
+                      </th>
+                      <th 
+                        onClick={() => handleOrdenar('areaNegocio')}
+                        className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider cursor-pointer hover:bg-gray-100 select-none"
+                      >
+                        <div className="flex items-center gap-1">
+                          Área
+                          {ordenColumna === 'areaNegocio' && (
+                            <span>{direccionOrden === 'asc' ? '↑' : '↓'}</span>
+                          )}
+                        </div>
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className="bg-white divide-y divide-gray-200">
+                    {tablasOrdenadas.map((tabla) => (
+                      <tr 
+                        key={tabla.id}
+                        onClick={() => handleTableClick(tabla)}
+                        className="hover:bg-gray-50 cursor-pointer transition-colors"
+                      >
+                        <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-500">
+                          {tabla.esquema}
+                        </td>
+                        <td className="px-4 py-3 text-sm font-medium text-gray-900">
+                          {tabla.nombre}
+                        </td>
+                        <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-500">
+                          {tabla.categoria || '-'}
+                        </td>
+                        <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-500">
+                          {tabla.tipoTabla || '-'}
+                        </td>
+                        <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-500">
+                          {tabla.areaNegocio || '-'}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </div>
             )}
 
@@ -316,6 +483,9 @@ export default function Home() {
           }}
         />
       )}
+
+      {/* Asistente IA */}
+      <AsistenteIA />
     </main>
   );
 }

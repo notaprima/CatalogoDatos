@@ -1,9 +1,15 @@
 'use client';
 
-import { useState } from 'react';
-import { X, Save, Plus, Download } from 'lucide-react';
+import { useState, useEffect } from 'react';
+import { X, Save, Plus, Download, Settings } from 'lucide-react';
 import { Tabla, TIPOS_TABLA, AREAS_NEGOCIO } from '@/types';
 import ImportFromSqlModal from './ImportFromSqlModal';
+
+interface Categoria {
+  id: number;
+  nombre: string;
+  descripcion?: string;
+}
 
 interface TableFormProps {
   tabla?: Tabla;
@@ -24,6 +30,89 @@ export default function TableForm({ tabla, onSave, onClose }: TableFormProps) {
   });
 
   const [showImportModal, setShowImportModal] = useState(false);
+  const [showCategoriaModal, setShowCategoriaModal] = useState(false);
+  const [categorias, setCategorias] = useState<Categoria[]>([]);
+  const [nuevaCategoria, setNuevaCategoria] = useState('');
+  const [descripcionCategoria, setDescripcionCategoria] = useState('');
+  const [loadingCategorias, setLoadingCategorias] = useState(true);
+
+  useEffect(() => {
+    cargarCategorias();
+  }, []);
+
+  const cargarCategorias = async () => {
+    try {
+      const response = await fetch('/api/categorias');
+      if (response.ok) {
+        const data = await response.json();
+        setCategorias(data.map((c: any) => ({
+          id: c.Id,
+          nombre: c.Nombre,
+          descripcion: c.Descripcion
+        })));
+      }
+    } catch (error) {
+      console.error('Error al cargar categorías:', error);
+    } finally {
+      setLoadingCategorias(false);
+    }
+  };
+
+  const agregarCategoria = async () => {
+    if (!nuevaCategoria.trim()) return;
+
+    try {
+      const response = await fetch('/api/categorias', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          nombre: nuevaCategoria,
+          descripcion: descripcionCategoria
+        })
+      });
+
+      if (response.ok) {
+        await cargarCategorias();
+        setNuevaCategoria('');
+        setDescripcionCategoria('');
+        alert('Categoría agregada correctamente');
+      } else {
+        const error = await response.json();
+        alert(error.error || 'Error al agregar categoría');
+      }
+    } catch (error) {
+      console.error('Error:', error);
+      alert('Error al agregar categoría');
+    }
+  };
+
+  const eliminarCategoria = async (id: number, nombre: string) => {
+    if (!confirm(`¿Eliminar la categoría "${nombre}"?`)) return;
+
+    try {
+      const response = await fetch(`/api/categorias?id=${id}`, {
+        method: 'DELETE'
+      });
+
+      if (response.ok) {
+        await cargarCategorias();
+        if (formData.categoria === nombre) {
+          setFormData({ ...formData, categoria: '' });
+        }
+        alert('Categoría eliminada correctamente');
+      } else {
+        const error = await response.json();
+        if (error.enUso) {
+          alert(`No se puede eliminar: está en uso por ${error.cantidad} tabla(s)`);
+        } else {
+          alert(error.error || 'Error al eliminar categoría');
+        }
+      }
+    } catch (error) {
+      console.error('Error:', error);
+      alert('Error al eliminar categoría');
+    }
+  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -139,16 +228,30 @@ export default function TableForm({ tabla, onSave, onClose }: TableFormProps) {
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
-              Categoría
-            </label>
-            <input
-              type="text"
+            <div className="flex items-center justify-between mb-1">
+              <label className="block text-sm font-medium text-gray-700">
+                Categoría
+              </label>
+              <button
+                type="button"
+                onClick={() => setShowCategoriaModal(true)}
+                className="text-xs text-blue-600 hover:text-blue-700 flex items-center gap-1"
+              >
+                <Settings className="h-3 w-3" />
+                Gestionar
+              </button>
+            </div>
+            <select
               value={formData.categoria || ''}
               onChange={(e) => setFormData({ ...formData, categoria: e.target.value })}
-              placeholder="Ej: Ventas, Clientes, Productos..."
-              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent"
-            />
+              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent bg-white"
+              disabled={loadingCategorias}
+            >
+              <option value="">Seleccionar categoría...</option>
+              {categorias.map((cat) => (
+                <option key={cat.id} value={cat.nombre}>{cat.nombre}</option>
+              ))}
+            </select>
           </div>
 
           <div>
@@ -223,6 +326,117 @@ export default function TableForm({ tabla, onSave, onClose }: TableFormProps) {
           </div>
         </form>
       </div>
+
+      {/* Modal de importación */}
+      {showImportModal && (
+        <ImportFromSqlModal
+          isOpen={showImportModal}
+          onClose={() => setShowImportModal(false)}
+          onImport={handleImport}
+        />
+      )}
+
+      {/* Modal de gestión de categorías */}
+      {showCategoriaModal && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-[60]">
+          <div className="bg-white rounded-lg shadow-xl w-full max-w-2xl max-h-[80vh] overflow-y-auto">
+            <div className="flex items-center justify-between p-4 border-b sticky top-0 bg-white">
+              <h3 className="text-lg font-semibold text-gray-900">Gestionar Categorías</h3>
+              <button
+                onClick={() => setShowCategoriaModal(false)}
+                className="p-1 hover:bg-gray-100 rounded-full transition-colors"
+              >
+                <X className="h-5 w-5 text-gray-500" />
+              </button>
+            </div>
+
+            <div className="p-4 space-y-4">
+              {/* Agregar nueva categoría */}
+              <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
+                <h4 className="font-medium text-gray-900 mb-3">Agregar Nueva Categoría</h4>
+                <div className="space-y-3">
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                      Nombre *
+                    </label>
+                    <input
+                      type="text"
+                      value={nuevaCategoria}
+                      onChange={(e) => setNuevaCategoria(e.target.value)}
+                      placeholder="Ej: Operaciones"
+                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                      onKeyDown={(e) => e.key === 'Enter' && agregarCategoria()}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                      Descripción (opcional)
+                    </label>
+                    <input
+                      type="text"
+                      value={descripcionCategoria}
+                      onChange={(e) => setDescripcionCategoria(e.target.value)}
+                      placeholder="Breve descripción de la categoría"
+                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                      onKeyDown={(e) => e.key === 'Enter' && agregarCategoria()}
+                    />
+                  </div>
+                  <button
+                    onClick={agregarCategoria}
+                    disabled={!nuevaCategoria.trim()}
+                    className="w-full px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition-colors flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+                  >
+                    <Plus className="h-4 w-4" />
+                    Agregar Categoría
+                  </button>
+                </div>
+              </div>
+
+              {/* Lista de categorías existentes */}
+              <div>
+                <h4 className="font-medium text-gray-900 mb-3">Categorías Existentes</h4>
+                {loadingCategorias ? (
+                  <div className="text-center py-8 text-gray-500">Cargando...</div>
+                ) : categorias.length === 0 ? (
+                  <div className="text-center py-8 text-gray-500">No hay categorías definidas</div>
+                ) : (
+                  <div className="space-y-2">
+                    {categorias.map((cat) => (
+                      <div
+                        key={cat.id}
+                        className="flex items-center justify-between p-3 bg-gray-50 rounded-lg hover:bg-gray-100 transition-colors"
+                      >
+                        <div className="flex-1">
+                          <div className="font-medium text-gray-900">{cat.nombre}</div>
+                          {cat.descripcion && (
+                            <div className="text-sm text-gray-600">{cat.descripcion}</div>
+                          )}
+                        </div>
+                        <button
+                          onClick={() => eliminarCategoria(cat.id, cat.nombre)}
+                          className="p-2 text-red-600 hover:bg-red-50 rounded-lg transition-colors"
+                          title="Eliminar categoría"
+                        >
+                          <X className="h-4 w-4" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div className="flex justify-end p-4 border-t bg-gray-50">
+              <button
+                onClick={() => setShowCategoriaModal(false)}
+                className="px-4 py-2 bg-gray-600 hover:bg-gray-700 text-white rounded-lg transition-colors"
+              >
+                Cerrar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

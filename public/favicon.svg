@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <rect width="128" height="128" fill="#3b82f6" rx="16"/>
+  <g fill="#ffffff">
+    <!-- Database icon -->
+    <ellipse cx="64" cy="35" rx="35" ry="12"/>
+    <path d="M29,35 L29,55 C29,62 43,69 64,69 C85,69 99,62 99,55 L99,35"/>
+    <path d="M29,55 L29,75 C29,82 43,89 64,89 C85,89 99,82 99,75 L99,55"/>
+    <path d="M29,75 L29,95 C29,102 43,109 64,109 C85,109 99,102 99,95 L99,75"/>
+  </g>
+  <g fill="#60a5fa" opacity="0.5">
+    <!-- Document lines -->
+    <rect x="40" y="42" width="15" height="3" rx="1"/>
+    <rect x="40" y="62" width="15" height="3" rx="1"/>
+    <rect x="40" y="82" width="15" height="3" rx="1"/>
+  </g>
+</svg>
