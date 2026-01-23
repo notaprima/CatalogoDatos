@@ -15,10 +15,32 @@ export async function POST(request: NextRequest) {
     }
 
     // Configurar Azure OpenAI
+    const endpoint = process.env.AZURE_OPENAI_ENDPOINT || '';
+    const apiKey = process.env.AZURE_OPENAI_KEY || '';
+    const deployment = process.env.AZURE_OPENAI_DEPLOYMENT || 'gpt-5-chat-2';
+    const apiVersion = process.env.AZURE_OPENAI_API_VERSION || '2024-12-01-preview';
+
+    console.log('Azure OpenAI Config:', {
+      endpoint: endpoint ? 'SET' : 'MISSING',
+      apiKey: apiKey ? 'SET' : 'MISSING',
+      deployment,
+      apiVersion
+    });
+
+    if (!endpoint || !apiKey) {
+      return NextResponse.json(
+        { 
+          error: 'Configuración de Azure OpenAI incompleta',
+          details: `Endpoint: ${endpoint ? 'OK' : 'FALTA'}, API Key: ${apiKey ? 'OK' : 'FALTA'}`
+        },
+        { status: 500 }
+      );
+    }
+
     const client = new AzureOpenAI({
-      apiVersion: process.env.AZURE_OPENAI_API_VERSION || '2024-12-01-preview',
-      azureEndpoint: process.env.AZURE_OPENAI_ENDPOINT || '',
-      apiKey: process.env.AZURE_OPENAI_KEY || '',
+      apiVersion,
+      endpoint,
+      apiKey,
     });
 
     // Obtener el contexto del catálogo
@@ -92,59 +114,87 @@ export async function POST(request: NextRequest) {
     });
 
     // Llamar a Azure OpenAI
-    const response = await client.chat.completions.create({
-      messages: [
-        {
-          role: 'system',
-          content: `Eres un asistente experto en bases de datos y Data Warehouse. Tu objetivo es ayudar a los usuarios a entender y navegar el catálogo de datos.
+    console.log('Llamando a Azure OpenAI con deployment:', deployment);
+    
+    try {
+      const response = await client.chat.completions.create({
+        messages: [
+          {
+            role: 'system',
+            content: `Eres un asistente experto en bases de datos y Data Warehouse. Tu objetivo es ayudar a los usuarios a entender y navegar el catálogo de datos.
 
 CONTEXTO DEL CATÁLOGO:
 ${contexto}
 
 INSTRUCCIONES DE FORMATO:
-1. Solo responde preguntas relacionadas con este catálogo de datos
-2. Sé conciso y directo. Evita explicaciones largas
-3. USA BACKTICKS (\`) SOLO para nombres completos de TABLAS (ej: \`dbo.Clientes\`)
-4. NUNCA uses backticks para nombres de columnas, tipos de dato, o descripciones
-5. Para listar columnas, usa bullets simples:
-   - NombreColumna: descripción breve
-   - OtraColumna: descripción breve
-6. Para relaciones entre tablas, usa texto breve sin backticks: "Relaciona ClienteId con la tabla de Ventas"
-7. Formato compacto: "Tabla \`esquema.nombre\`: descripción en una línea"
+1. Responde SOLO preguntas relacionadas con este catálogo de datos
+2. Sé conciso y directo en español
+3. NO uses markdown complejo (sin ##, ###, **, etc.)
+4. Usa SOLO estos formatos:
+   - Para nombres de tablas: TABLA:nombre (sin backticks)
+   - Para listar columnas: usar guiones simples con indentación
+   - Para separar secciones: líneas en blanco
+5. Estructura simple:
+   
+   Respuesta directa en primera línea.
+   
+   TABLA:esquema.nombre
+   Descripción de la tabla.
+   
+   Columnas principales:
+   - NombreColumna: descripción
+   - OtraColumna: descripción
+   
+   Relaciones: texto breve sobre cómo se relaciona.
 
-EJEMPLOS:
+6. Evita repeticiones y sé específico
+7. Si no existe la información, dilo claramente
 
-✓ CORRECTO:
-"La tabla \`dbo.Clientes\` almacena información de clientes:
-- ClienteId: identificador único
-- Nombre: nombre completo
-- Email: correo electrónico
+Responde de forma natural y estructurada.`
+          },
+          {
+            role: 'user',
+            content: pregunta
+          }
+        ],
+        max_completion_tokens: 2000,
+        model: deployment
+      });
 
-Puedes relacionarla con Ventas usando ClienteId."
+      console.log('Respuesta recibida de Azure OpenAI');
 
-✗ INCORRECTO:
-"La tabla \`dbo.Clientes\` tiene la columna \`ClienteId\` de tipo \`int\` que almacena \`identificadores únicos\`..."
+      const respuesta = response.choices[0].message.content;
 
-Responde siempre en español de forma clara y natural.`
+      return NextResponse.json({
+        pregunta,
+        respuesta,
+        timestamp: new Date().toISOString()
+      });
+    } catch (aiError: any) {
+      console.error('Error de Azure OpenAI:', aiError);
+      
+      let errorMessage = 'Error al consultar Azure OpenAI';
+      let errorDetails = aiError.message || 'Error desconocido';
+      
+      if (aiError.code === 'ENOTFOUND' || aiError.code === 'ETIMEDOUT') {
+        errorDetails = 'No se pudo conectar con Azure OpenAI. Verifica tu conexión de red o VPN.';
+      } else if (aiError.status === 401) {
+        errorDetails = 'API Key de Azure OpenAI no válida o expirada.';
+      } else if (aiError.status === 404) {
+        errorDetails = `Deployment '${deployment}' no encontrado en Azure OpenAI.`;
+      } else if (aiError.status === 429) {
+        errorDetails = 'Límite de peticiones excedido. Intenta de nuevo en unos momentos.';
+      }
+      
+      return NextResponse.json(
+        { 
+          error: errorMessage,
+          details: errorDetails,
+          code: aiError.code || aiError.status
         },
-        {
-          role: 'user',
-          content: pregunta
-        }
-      ],
-      max_tokens: 2000,
-      temperature: 0.7,
-      top_p: 1.0,
-      model: process.env.AZURE_OPENAI_DEPLOYMENT || 'gpt-5-chat-2'
-    });
-
-    const respuesta = response.choices[0].message.content;
-
-    return NextResponse.json({
-      pregunta,
-      respuesta,
-      timestamp: new Date().toISOString()
-    });
+        { status: 500 }
+      );
+    }
 
   } catch (error) {
     console.error('Error al consultar Azure OpenAI:', error);

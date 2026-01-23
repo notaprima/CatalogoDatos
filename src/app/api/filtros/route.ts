@@ -13,10 +13,9 @@ export async function GET() {
         ORDER BY Esquema
       `),
       pool.request().query(`
-        SELECT DISTINCT Categoria 
-        FROM [CatalogoDatos].[CatalogoTablas] 
-        WHERE Categoria IS NOT NULL 
-        ORDER BY Categoria
+        SELECT Nombre as Categoria
+        FROM [CatalogoDatos].[CatalogoCategorias]
+        ORDER BY Nombre
       `),
       pool.request().query(`
         SELECT DISTINCT TipoTabla 
@@ -25,10 +24,9 @@ export async function GET() {
         ORDER BY TipoTabla
       `),
       pool.request().query(`
-        SELECT DISTINCT AreaNegocio 
-        FROM [CatalogoDatos].[CatalogoTablas] 
-        WHERE AreaNegocio IS NOT NULL 
-        ORDER BY AreaNegocio
+        SELECT Nombre as AreaNegocio
+        FROM [CatalogoDatos].[CatalogoAreasNegocio]
+        ORDER BY Nombre
       `)
     ]);
 

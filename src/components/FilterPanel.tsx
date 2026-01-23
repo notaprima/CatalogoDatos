@@ -2,12 +2,13 @@
 
 import { Filter, ChevronDown, ChevronUp } from 'lucide-react';
 import { useState } from 'react';
-import { TIPOS_TABLA, AREAS_NEGOCIO, TipoTabla, AreaNegocio } from '@/types';
+import { TIPOS_TABLA, TipoTabla, AreaNegocio } from '@/types';
 
 // Colores para los tipos de tabla
 const tipoTablaColors: Record<string, string> = {
   'DataMart': 'bg-blue-100 text-blue-800',
   'Dimensión': 'bg-purple-100 text-purple-800',
+  'Hechos': 'bg-red-100 text-red-800',
   'Maestra': 'bg-green-100 text-green-800',
   'Staging': 'bg-orange-100 text-orange-800',
   'Todos': 'bg-gray-100 text-gray-800',
@@ -186,7 +187,7 @@ export default function FilterPanel({
               />
               <span className="text-sm text-gray-600">Todas</span>
             </label>
-            {AREAS_NEGOCIO.map((area) => (
+            {areasNegocio.map((area) => (
               <label key={area} className="flex items-center gap-2 cursor-pointer">
                 <input
                   type="radio"

@@ -1,9 +1,9 @@
 // Tipos para el catálogo de datos
 
 // Tipos de tabla disponibles
-export type TipoTabla = 'DataMart' | 'Dimensión' | 'Maestra' | 'Staging' | 'Todos' | '';
+export type TipoTabla = 'DataMart' | 'Dimensión' | 'Hechos' | 'Maestra' | 'Staging' | 'Todos' | '';
 
-export const TIPOS_TABLA: TipoTabla[] = ['DataMart', 'Dimensión', 'Maestra', 'Staging', 'Todos'];
+export const TIPOS_TABLA: TipoTabla[] = ['DataMart', 'Dimensión', 'Hechos', 'Maestra', 'Staging', 'Todos'];
 
 // Áreas de negocio disponibles
 export type AreaNegocio = 'Biometano' | 'Distribuidora' | 'Green' | 'Grupo' | 'Todos' | '';

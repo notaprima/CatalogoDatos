@@ -12,6 +12,7 @@ import TableForm from '@/components/TableForm';
 import ConfirmDialog from '@/components/ConfirmDialog';
 import ImportColumnsModal from '@/components/ImportColumnsModal';
 import DiagramaERModal from '@/components/DiagramaERModal';
+import LinajeViewer from '@/components/LinajeViewer';
 import { Tabla, Columna } from '@/types';
 
 export default function TablaDetailPage() {
@@ -29,6 +30,8 @@ export default function TablaDetailPage() {
   const [showColumnForm, setShowColumnForm] = useState(false);
   const [showImportModal, setShowImportModal] = useState(false);
   const [showDiagramaER, setShowDiagramaER] = useState(false);
+  const [showLinajeViewer, setShowLinajeViewer] = useState(false);
+  const [columnaLinaje, setColumnaLinaje] = useState<Columna | null>(null);
   const [editingColumna, setEditingColumna] = useState<Columna | undefined>();
   const [showDeleteTableConfirm, setShowDeleteTableConfirm] = useState(false);
   const [showDeleteColumnConfirm, setShowDeleteColumnConfirm] = useState(false);
@@ -412,7 +415,8 @@ export default function TablaDetailPage() {
 
           <ColumnTable
             columnas={columnas}
-            tablaNombre={`${tabla.esquema}.${tabla.nombre}`}
+            tablaNombre={tabla.nombre}
+            tablaEsquema={tabla.esquema}
             onEdit={(columna) => {
               setEditingColumna(columna);
               setShowColumnForm(true);
@@ -420,6 +424,10 @@ export default function TablaDetailPage() {
             onDelete={(columna) => {
               setColumnaToDelete(columna);
               setShowDeleteColumnConfirm(true);
+            }}
+            onVerLinaje={(columna) => {
+              setColumnaLinaje(columna);
+              setShowLinajeViewer(true);
             }}
           />
         </div>
@@ -484,6 +492,18 @@ export default function TablaDetailPage() {
           tablaId={tablaId}
           tablaNombre={tabla.nombre}
           esquema={tabla.esquema}
+        />
+      )}
+
+      {showLinajeViewer && tabla && columnaLinaje && (
+        <LinajeViewer
+          esquema={tabla.esquema}
+          tabla={tabla.nombre}
+          columna={columnaLinaje.nombre}
+          onClose={() => {
+            setShowLinajeViewer(false);
+            setColumnaLinaje(null);
+          }}
         />
       )}
     </main>

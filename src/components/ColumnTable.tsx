@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useMemo } from 'react';
-import { Edit2, Trash2, Key, Database, Star, ArrowUp, ArrowDown, ArrowUpDown, Link2 } from 'lucide-react';
+import { Edit2, Trash2, Key, Database, Star, ArrowUp, ArrowDown, ArrowUpDown, Link2, GitBranch } from 'lucide-react';
 import { Columna } from '@/types';
 import RelacionesColumnaModal from './RelacionesColumnaModal';
 
@@ -11,11 +11,13 @@ type SortDirection = 'asc' | 'desc';
 interface ColumnTableProps {
   columnas: Columna[];
   tablaNombre: string;
+  tablaEsquema: string;
   onEdit: (columna: Columna) => void;
   onDelete: (columna: Columna) => void;
+  onVerLinaje?: (columna: Columna) => void;
 }
 
-export default function ColumnTable({ columnas, tablaNombre, onEdit, onDelete }: ColumnTableProps) {
+export default function ColumnTable({ columnas, tablaNombre, tablaEsquema, onEdit, onDelete, onVerLinaje }: ColumnTableProps) {
   const [sortField, setSortField] = useState<SortField | null>(null);
   const [sortDirection, setSortDirection] = useState<SortDirection>('asc');
   const [selectedColumnaRelaciones, setSelectedColumnaRelaciones] = useState<Columna | null>(null);
@@ -199,6 +201,15 @@ export default function ColumnTable({ columnas, tablaNombre, onEdit, onDelete }:
               </td>
               <td className="px-4 py-3 whitespace-nowrap">
                 <div className="flex items-center gap-2">
+                  {onVerLinaje && (
+                    <button
+                      onClick={() => onVerLinaje(columna)}
+                      className="p-1 text-gray-400 hover:text-blue-600 transition-colors"
+                      title="Ver linaje de datos"
+                    >
+                      <GitBranch className="h-4 w-4" />
+                    </button>
+                  )}
                   <button
                     onClick={() => setSelectedColumnaRelaciones(columna)}
                     className="p-1 text-gray-400 hover:text-purple-600 transition-colors"

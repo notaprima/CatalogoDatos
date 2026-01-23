@@ -11,6 +11,12 @@ interface Categoria {
   descripcion?: string;
 }
 
+interface AreaNegocio {
+  id: number;
+  nombre: string;
+  descripcion?: string;
+}
+
 interface TableFormProps {
   tabla?: Tabla;
   onSave: (tabla: Tabla) => void;
@@ -31,13 +37,19 @@ export default function TableForm({ tabla, onSave, onClose }: TableFormProps) {
 
   const [showImportModal, setShowImportModal] = useState(false);
   const [showCategoriaModal, setShowCategoriaModal] = useState(false);
+  const [showAreaNegocioModal, setShowAreaNegocioModal] = useState(false);
   const [categorias, setCategorias] = useState<Categoria[]>([]);
+  const [areasNegocio, setAreasNegocio] = useState<AreaNegocio[]>([]);
   const [nuevaCategoria, setNuevaCategoria] = useState('');
   const [descripcionCategoria, setDescripcionCategoria] = useState('');
+  const [nuevaAreaNegocio, setNuevaAreaNegocio] = useState('');
+  const [descripcionAreaNegocio, setDescripcionAreaNegocio] = useState('');
   const [loadingCategorias, setLoadingCategorias] = useState(true);
+  const [loadingAreasNegocio, setLoadingAreasNegocio] = useState(true);
 
   useEffect(() => {
     cargarCategorias();
+    cargarAreasNegocio();
   }, []);
 
   const cargarCategorias = async () => {
@@ -55,6 +67,24 @@ export default function TableForm({ tabla, onSave, onClose }: TableFormProps) {
       console.error('Error al cargar categorías:', error);
     } finally {
       setLoadingCategorias(false);
+    }
+  };
+
+  const cargarAreasNegocio = async () => {
+    try {
+      const response = await fetch('/api/areas-negocio');
+      if (response.ok) {
+        const data = await response.json();
+        setAreasNegocio(data.map((a: any) => ({
+          id: a.id,
+          nombre: a.nombre,
+          descripcion: a.descripcion
+        })));
+      }
+    } catch (error) {
+      console.error('Error al cargar áreas de negocio:', error);
+    } finally {
+      setLoadingAreasNegocio(false);
     }
   };
 
@@ -114,6 +144,62 @@ export default function TableForm({ tabla, onSave, onClose }: TableFormProps) {
     }
   };
 
+  const agregarAreaNegocio = async () => {
+    if (!nuevaAreaNegocio.trim()) return;
+
+    try {
+      const response = await fetch('/api/areas-negocio', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          nombre: nuevaAreaNegocio,
+          descripcion: descripcionAreaNegocio
+        })
+      });
+
+      if (response.ok) {
+        await cargarAreasNegocio();
+        setNuevaAreaNegocio('');
+        setDescripcionAreaNegocio('');
+        alert('Área de negocio agregada correctamente');
+      } else {
+        const error = await response.json();
+        alert(error.error || 'Error al agregar área de negocio');
+      }
+    } catch (error) {
+      console.error('Error:', error);
+      alert('Error al agregar área de negocio');
+    }
+  };
+
+  const eliminarAreaNegocio = async (id: number, nombre: string) => {
+    if (!confirm(`¿Eliminar el área de negocio "${nombre}"?`)) return;
+
+    try {
+      const response = await fetch(`/api/areas-negocio?id=${id}`, {
+        method: 'DELETE'
+      });
+
+      if (response.ok) {
+        await cargarAreasNegocio();
+        if (formData.areaNegocio === nombre) {
+          setFormData({ ...formData, areaNegocio: '' });
+        }
+        alert('Área de negocio eliminada correctamente');
+      } else {
+        const error = await response.json();
+        if (error.enUso) {
+          alert(`No se puede eliminar: está en uso por ${error.cantidad} tabla(s)`);
+        } else {
+          alert(error.error || 'Error al eliminar área de negocio');
+        }
+      }
+    } catch (error) {
+      console.error('Error:', error);
+      alert('Error al eliminar área de negocio');
+    }
+  };
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     onSave(formData);
@@ -123,6 +209,10 @@ export default function TableForm({ tabla, onSave, onClose }: TableFormProps) {
     esquema: string;
     tabla: string;
     descripcion: string;
+    explicacion?: string;
+    tipoTabla?: string;
+    areaNegocio?: string;
+    categoria?: string;
     columnas: any[];
     datosEjemplo: string;
   }) => {
@@ -131,6 +221,10 @@ export default function TableForm({ tabla, onSave, onClose }: TableFormProps) {
       nombre: data.tabla,
       esquema: data.esquema,
       descripcion: data.descripcion || formData.descripcion,
+      explicacion: data.explicacion || formData.explicacion,
+      tipoTabla: data.tipoTabla || formData.tipoTabla,
+      areaNegocio: data.areaNegocio || formData.areaNegocio,
+      categoria: data.categoria || formData.categoria,
       datosEjemplo: data.datosEjemplo || formData.datosEjemplo
     });
     // Guardamos las columnas para usarlas después
@@ -211,17 +305,28 @@ export default function TableForm({ tabla, onSave, onClose }: TableFormProps) {
               </select>
             </div>
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                Área de Negocio
-              </label>
+              <div className="flex items-center justify-between mb-1">
+                <label className="block text-sm font-medium text-gray-700">
+                  Área de Negocio
+                </label>
+                <button
+                  type="button"
+                  onClick={() => setShowAreaNegocioModal(true)}
+                  className="text-xs text-blue-600 hover:text-blue-700 flex items-center gap-1"
+                >
+                  <Settings className="h-3 w-3" />
+                  Gestionar
+                </button>
+              </div>
               <select
                 value={formData.areaNegocio || ''}
                 onChange={(e) => setFormData({ ...formData, areaNegocio: e.target.value as Tabla['areaNegocio'] })}
                 className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent bg-white"
+                disabled={loadingAreasNegocio}
               >
                 <option value="">Seleccionar área...</option>
-                {AREAS_NEGOCIO.map((area) => (
-                  <option key={area} value={area}>{area}</option>
+                {areasNegocio.map((area) => (
+                  <option key={area.id} value={area.nombre}>{area.nombre}</option>
                 ))}
               </select>
             </div>
@@ -429,6 +534,108 @@ export default function TableForm({ tabla, onSave, onClose }: TableFormProps) {
             <div className="flex justify-end p-4 border-t bg-gray-50">
               <button
                 onClick={() => setShowCategoriaModal(false)}
+                className="px-4 py-2 bg-gray-600 hover:bg-gray-700 text-white rounded-lg transition-colors"
+              >
+                Cerrar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal de gestión de áreas de negocio */}
+      {showAreaNegocioModal && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-[60]">
+          <div className="bg-white rounded-lg shadow-xl w-full max-w-2xl max-h-[80vh] overflow-y-auto">
+            <div className="flex items-center justify-between p-4 border-b sticky top-0 bg-white">
+              <h3 className="text-lg font-semibold text-gray-900">Gestionar Áreas de Negocio</h3>
+              <button
+                onClick={() => setShowAreaNegocioModal(false)}
+                className="text-gray-400 hover:text-gray-600"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="p-6 space-y-6">
+              {/* Formulario para agregar nueva área */}
+              <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
+                <h4 className="font-medium text-gray-900 mb-3">Agregar Nueva Área de Negocio</h4>
+                <div className="space-y-3">
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                      Nombre *
+                    </label>
+                    <input
+                      type="text"
+                      value={nuevaAreaNegocio}
+                      onChange={(e) => setNuevaAreaNegocio(e.target.value)}
+                      placeholder="Ej: Distribuidora, Biometano, Green..."
+                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                      onKeyDown={(e) => e.key === 'Enter' && agregarAreaNegocio()}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                      Descripción (opcional)
+                    </label>
+                    <input
+                      type="text"
+                      value={descripcionAreaNegocio}
+                      onChange={(e) => setDescripcionAreaNegocio(e.target.value)}
+                      placeholder="Breve descripción del área de negocio"
+                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                      onKeyDown={(e) => e.key === 'Enter' && agregarAreaNegocio()}
+                    />
+                  </div>
+                  <button
+                    onClick={agregarAreaNegocio}
+                    disabled={!nuevaAreaNegocio.trim()}
+                    className="w-full px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition-colors flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+                  >
+                    <Plus className="h-4 w-4" />
+                    Agregar Área de Negocio
+                  </button>
+                </div>
+              </div>
+
+              {/* Lista de áreas de negocio existentes */}
+              <div>
+                <h4 className="font-medium text-gray-900 mb-3">Áreas de Negocio Existentes</h4>
+                {loadingAreasNegocio ? (
+                  <div className="text-center py-8 text-gray-500">Cargando...</div>
+                ) : areasNegocio.length === 0 ? (
+                  <div className="text-center py-8 text-gray-500">No hay áreas de negocio definidas</div>
+                ) : (
+                  <div className="space-y-2">
+                    {areasNegocio.map((area) => (
+                      <div
+                        key={area.id}
+                        className="flex items-center justify-between p-3 bg-gray-50 rounded-lg hover:bg-gray-100 transition-colors"
+                      >
+                        <div className="flex-1">
+                          <div className="font-medium text-gray-900">{area.nombre}</div>
+                          {area.descripcion && (
+                            <div className="text-sm text-gray-600">{area.descripcion}</div>
+                          )}
+                        </div>
+                        <button
+                          onClick={() => eliminarAreaNegocio(area.id, area.nombre)}
+                          className="p-2 text-red-600 hover:bg-red-50 rounded-lg transition-colors"
+                          title="Eliminar área de negocio"
+                        >
+                          <X className="h-4 w-4" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div className="flex justify-end p-4 border-t bg-gray-50">
+              <button
+                onClick={() => setShowAreaNegocioModal(false)}
                 className="px-4 py-2 bg-gray-600 hover:bg-gray-700 text-white rounded-lg transition-colors"
               >
                 Cerrar
