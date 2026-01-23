@@ -220,40 +220,47 @@ async function analizarCodigoConIA(
       : codigoSQL.substring(0, 5000); // Aumentado de 3000 a 5000
 
     const prompt = `Analiza este código SQL que INSERTA datos en la tabla "${tabla}".
-Tu tarea: identificar DE DÓNDE viene el valor de la columna "${columna}".
+Tu tarea: MAPEAR EXACTAMENTE DE DÓNDE viene el valor de la columna "${columna}".
 
 CÓDIGO SQL:
 \`\`\`sql
 ${codigoReducido}
 \`\`\`
 
-Pasos a seguir:
-1. Encuentra la columna "${columna}" en la lista de columnas del INSERT
-2. Identifica qué valor se le asigna en el SELECT correspondiente
-3. Rastrea ese valor: ¿De qué tabla.columna viene? Puede ser:
-   - Una tabla física (ej: staging.ACOMETIDA.ID_TIPO)
-   - Una subconsulta o CTE (identifica la tabla DENTRO de la subconsulta)
-   - Un JOIN (identifica la tabla que aporta ese dato)
-4. Si hay varias tablas involucradas por JOINs, lista todas
-5. Extrae los filtros WHERE que afectan a los datos
+Pasos DETALLADOS:
+1. Encuentra "${columna}" en la lista de columnas del INSERT INTO [tabla] (...)
+2. Cuenta su POSICIÓN en la lista de columnas (ej: 1ª, 2ª, 3ª columna)
+3. En el SELECT, identifica qué expresión está en ESA MISMA POSICIÓN
+4. Rastrea la expresión hasta su origen:
+   - Si es alias.columna → busca el alias en FROM/JOIN → encuentra tabla física
+   - Si es CTE/subconsulta → entra en ella recursivamente
+   - Si hay CASE/función → identifica las columnas dentro
+5. Para CADA tabla origen encontrada, especifica:
+   - El nombre exacto de la columna origen
+   - Cómo se transforma (directo, CASE WHEN, función, etc.)
+   - Si hay JOINs, lista TODAS las tablas involucradas
+6. Extrae condiciones WHERE/JOIN ON que afectan los datos
 
 Responde en formato JSON:
 {
-  "transformacion": "Descripción corta del proceso (ej: 'Copia directa', 'Obtenido de JOIN', 'Subconsulta filtrada')",
-  "condiciones": ["Filtros WHERE relevantes"],
+  "transformacion": "Descripción DETALLADA del mapeo (ej: 'Columna ${columna} se obtiene de staging.TABLA.COLUMNA_ORIGEN mediante JOIN con dwh.OTRA_TABLA en ID_COMUN')",
+  "condiciones": ["WHERE condicion1", "AND condicion2", "JOIN ON condicion"],
   "tablasOrigen": [
     {
-      "tabla": "nombre_tabla_real",
-      "columna": "nombre_columna",
-      "esquema": "esquema_si_existe"
+      "tabla": "nombre_tabla_fisica_real",
+      "columna": "nombre_columna_origen_exacta",
+      "esquema": "esquema_si_existe",
+      "transformacion": "directo | CASE WHEN | función | JOIN"
     }
   ]
 }
 
 MUY IMPORTANTE: 
-- Si hay subconsulta, entra en ella y encuentra la tabla física real
-- No uses nombres genéricos como "DESCONOCIDO" o "NO_IDENTIFICADA"
-- Siempre proporciona al menos una tabla origen real del código
+- MAPEO EXACTO: La columna origen debe ser la que realmente aporta el valor
+- Si hay subconsulta/CTE, entra en ella y encuentra la tabla física
+- Si hay varios JOINs, lista TODAS las tablas con sus columnas específicas
+- No uses genéricos como "DESCONOCIDO"
+- La transformación debe explicar claramente el flujo completo
 `;
 
     const response = await openai.chat.completions.create({
@@ -261,12 +268,31 @@ MUY IMPORTANTE:
       messages: [
         { 
           role: 'system', 
-          content: 'Eres experto en análisis de código SQL Server. Analizas sentencias INSERT/SELECT para identificar el origen exacto de cada columna. Rastreas valores a través de subconsultas, CTEs, JOINs y aliases hasta encontrar la tabla física real. Nunca uses nombres genéricos como DESCONOCIDO. Siempre encuentras al menos una tabla origen basándote en el código proporcionado. Responde solo JSON válido sin texto adicional.' 
+          content: `Eres un experto analista de SQL Server especializado en trazabilidad de datos. Tu tarea es identificar con PRECISIÓN EXACTA el mapeo entre columnas.
+
+METODOLOGÍA:
+1. Identifica la posición de la columna en INSERT INTO tabla (col1, col2, ..., colN)
+2. Busca la expresión en esa MISMA posición en el SELECT
+3. Rastrea la expresión hasta la tabla física origen:
+   - Resuelve aliases de tablas (ej: t1.columna → tabla_fisica.columna)
+   - Entra en subconsultas y CTEs recursivamente
+   - Identifica TODAS las tablas en JOINs que aportan datos
+4. Para cada tabla origen, especifica:
+   - Esquema.Tabla.Columna exacta
+   - Tipo de transformación aplicada
+   - Condiciones que afectan los datos
+
+IMPORTANTE:
+- NUNCA uses nombres genéricos como "DESCONOCIDO" o "NO_IDENTIFICADA"
+- Si hay JOIN, identifica qué tabla aporta QUÉ campo específicamente
+- Si hay CASE WHEN, identifica las columnas en cada rama
+- Si hay función (COALESCE, CONCAT, etc), identifica columnas de entrada
+- La respuesta debe ser JSON válido sin texto adicional` 
         },
         { role: 'user', content: prompt }
       ],
-      max_completion_tokens: 600,
-      temperature: 0.1,
+      max_completion_tokens: 800,
+      temperature: 0.05,
     });
 
     const content = response.choices[0]?.message?.content || '{}';
@@ -557,11 +583,15 @@ export async function POST(request: NextRequest) {
                 continue;
               }
               
-              sendLog('success', `✅ ${col} proviene de ${analisis.tablasOrigen.length} tabla(s): ${analisis.tablasOrigen.map(t => `${t.tabla}.${t.columna}`).join(', ')}`);
+              sendLog('success', `✅ Mapeo encontrado: ${col} ← ${analisis.tablasOrigen.map(t => `${t.esquema || esq}.${t.tabla}.${t.columna}`).join(' + ')}`);
               
-              // Construir descripción completa con tablas origen
-              const tablasOrigenDesc = analisis.tablasOrigen.map(t => `${t.tabla}.${t.columna}`).join(', ');
-              const transformacionCompleta = `${analisis.transformacion} desde ${tablasOrigenDesc}`;
+              // Construir descripción detallada del mapeo
+              const mapeoDetallado = analisis.tablasOrigen.map(t => {
+                const esquemaCompleto = t.esquema || esq;
+                const transformacionTipo = (t as any).transformacion || 'copia directa';
+                return `${esquemaCompleto}.${t.tabla}.${t.columna} (${transformacionTipo})`;
+              }).join(' + ');
+              const transformacionCompleta = `${analisis.transformacion}. Mapeo: ${col} ← ${mapeoDetallado}`;
               
               pasos.push({
                 nivel: nivel,
@@ -611,9 +641,23 @@ export async function POST(request: NextRequest) {
           // NO marcar la tabla consultada antes de empezar - la marca se hace dentro de la recursión
           const pasosResultado = await trazarConLogs(esquema, tabla, columna, 0);
           
-          // INVERTIR el orden para mostrar desde ORIGEN hasta DESTINO
-          sendLog('info', `🔄 Reordenando pasos desde origen hasta destino...`);
-          const pasosOrdenados = pasosResultado.reverse();
+          // ORDENAR CORRECTAMENTE: Agrupar por nivel y mostrar flujo claro
+          sendLog('info', `🔄 Organizando pasos por niveles para visualización clara...`);
+          
+          // Primero, normalizar niveles si hay gaps
+          const nivelesUnicos = Array.from(new Set(pasosResultado.map(p => p.nivel))).sort((a, b) => a - b);
+          const mapeoNiveles = new Map(nivelesUnicos.map((n, idx) => [n, idx]));
+          
+          pasosResultado.forEach(paso => {
+            paso.nivel = mapeoNiveles.get(paso.nivel) || paso.nivel;
+          });
+          
+          // Ordenar: origen (nivel más alto) primero, destino (nivel 0) último
+          // Dentro del mismo nivel, mantener orden de descubrimiento
+          const pasosOrdenados = pasosResultado.sort((a, b) => {
+            if (b.nivel !== a.nivel) return b.nivel - a.nivel; // Mayor nivel primero (origen)
+            return pasosResultado.indexOf(a) - pasosResultado.indexOf(b); // Mantener orden original
+          });
           
           sendLog('info', `🤖 Generando resumen con IA (${pasosOrdenados.length} pasos)...`);
           const resumen = await generarResumenLinaje(pasosOrdenados);

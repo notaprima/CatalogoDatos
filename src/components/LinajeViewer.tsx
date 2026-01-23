@@ -266,59 +266,66 @@ export default function LinajeViewer({ esquema, tabla, columna, onClose }: Linaj
               <div>
                 <h3 className="font-semibold text-gray-900 mb-4 flex items-center gap-2">
                   <Code className="h-5 w-5 text-purple-600" />
-                  Flujo de Transformaciones ({resultado.pasos.length} pasos)
+                  Flujo de Transformaciones ({resultado.pasos.length} pasos desde origen hasta destino)
                 </h3>
 
-                <div className="space-y-3">
-                  {resultado.pasos.map((paso, index) => (
-                    <div
-                      key={index}
-                      className={`border rounded-lg transition-all ${getColorPorTipo(paso.tipo)}`}
-                      style={{ marginLeft: `${paso.nivel * 24}px` }}
-                    >
-                      <button
-                        onClick={() => togglePaso(index)}
-                        className="w-full p-4 flex items-start gap-3 hover:bg-white/50 transition-colors text-left"
-                      >
-                        <div className="flex-shrink-0 mt-0.5">
-                          {getIconoPorTipo(paso.tipo)}
-                        </div>
-                        
-                        <div className="flex-1 min-w-0">
-                          <div className="flex items-center gap-2 mb-1">
-                            <span className="font-mono text-sm font-semibold text-gray-900">
-                              {paso.esquema}.{paso.nombre}
-                            </span>
-                            <span className="text-xs bg-white/80 px-2 py-0.5 rounded-full text-gray-600">
-                              Nivel {paso.nivel}
-                            </span>
-                            <span className="text-xs bg-white/80 px-2 py-0.5 rounded-full text-gray-600 capitalize">
-                              {paso.tipo}
-                            </span>
-                          </div>
-
-                          {paso.transformacion && (
-                            <p className="text-sm text-gray-700 mb-2">
-                              {paso.transformacion}
-                            </p>
-                          )}
-
-                          {paso.columnaOrigen && paso.tablaOrigen && (
-                            <div className="flex items-center gap-2 text-xs text-gray-600">
-                              <ChevronRight className="h-3 w-3" />
-                              <span>
-                                Origen: <strong>{paso.tablaOrigen}.{paso.columnaOrigen}</strong>
-                              </span>
+                <div className="space-y-4">
+                  {resultado.pasos.map((paso, index) => {
+                    const siguientePaso = resultado.pasos[index + 1];
+                    const cambioNivel = siguientePaso && siguientePaso.nivel !== paso.nivel;
+                    
+                    return (
+                      <div key={index}>
+                        <div
+                          className={`border-2 rounded-lg transition-all ${getColorPorTipo(paso.tipo)} ${paso.nivel === 0 ? 'border-blue-500 shadow-lg' : ''}`}
+                          style={{ 
+                            marginLeft: `${paso.nivel * 32}px`,
+                            maxWidth: `calc(100% - ${paso.nivel * 32}px)`
+                          }}
+                        >
+                          <button
+                            onClick={() => togglePaso(index)}
+                            className="w-full p-4 flex items-start gap-3 hover:bg-white/50 transition-colors text-left"
+                          >
+                            <div className="flex-shrink-0 mt-0.5">
+                              {getIconoPorTipo(paso.tipo)}
                             </div>
-                          )}
-                        </div>
+                            
+                            <div className="flex-1 min-w-0">
+                              <div className="flex items-center gap-2 mb-1 flex-wrap">
+                                <span className="font-mono text-sm font-semibold text-gray-900">
+                                  {paso.esquema}.{paso.nombre}
+                                </span>
+                                <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${paso.nivel === 0 ? 'bg-blue-500 text-white' : 'bg-white/80 text-gray-600'}`}>
+                                  Nivel {paso.nivel}
+                                </span>
+                                <span className="text-xs bg-white/80 px-2 py-0.5 rounded-full text-gray-600 capitalize">
+                                  {paso.tipo === 'tabla_origen' ? '🎯 Origen' : paso.tipo === 'procedimiento' ? '⚙️ Proc' : '📊 Tabla'}
+                                </span>
+                              </div>
 
-                        <ChevronRight
-                          className={`h-5 w-5 text-gray-400 flex-shrink-0 transition-transform ${
-                            expandedPasos.has(index) ? 'transform rotate-90' : ''
-                          }`}
-                        />
-                      </button>
+                              {paso.transformacion && (
+                                <p className="text-sm text-gray-700 mb-2 leading-relaxed">
+                                  {paso.transformacion}
+                                </p>
+                              )}
+
+                              {paso.columnaOrigen && paso.tablaOrigen && (
+                                <div className="flex items-center gap-2 text-xs bg-white/60 px-2 py-1 rounded">
+                                  <ChevronRight className="h-3 w-3 text-blue-600" />
+                                  <span>
+                                    <strong className="text-blue-900">{paso.tablaOrigen}.{paso.columnaOrigen}</strong>
+                                  </span>
+                                </div>
+                              )}
+                            </div>
+
+                            <ChevronRight
+                              className={`h-5 w-5 text-gray-400 flex-shrink-0 transition-transform ${
+                                expandedPasos.has(index) ? 'transform rotate-90' : ''
+                              }`}
+                            />
+                          </button>
 
                       {expandedPasos.has(index) && (
                         <div className="px-4 pb-4 space-y-3">
@@ -368,8 +375,22 @@ export default function LinajeViewer({ esquema, tabla, columna, onClose }: Linaj
                           )}
                         </div>
                       )}
-                    </div>
-                  ))}
+                        </div>
+                        
+                        {/* Flecha visual entre niveles */}
+                        {cambioNivel && (
+                          <div 
+                            className="flex items-center gap-2 my-2 text-gray-400"
+                            style={{ marginLeft: `${Math.min(paso.nivel, siguientePaso.nivel) * 32 + 20}px` }}
+                          >
+                            <div className="flex-1 border-t-2 border-dashed border-gray-300"></div>
+                            <ChevronRight className="h-4 w-4" />
+                            <div className="flex-1 border-t-2 border-dashed border-gray-300"></div>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
 
