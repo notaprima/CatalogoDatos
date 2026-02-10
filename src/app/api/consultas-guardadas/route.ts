@@ -38,10 +38,10 @@ export async function GET(request: NextRequest) {
         c.EmailUsuario,
         c.CodigoUnico,
         COUNT(l.ID) AS TotalLikes,
-        CASE WHEN MAX(CASE WHEN l.EmailUsuario = @emailUsuario THEN 1 ELSE 0 END) = 1 
-             THEN CAST(1 AS BIT) 
-             ELSE CAST(0 AS BIT) 
-        END AS UsuarioLike
+        CAST(CASE WHEN EXISTS(
+          SELECT 1 FROM [CatalogoDatos].[ConsultaLikes] ul 
+          WHERE ul.ConsultaID = c.ID AND ul.EmailUsuario = @emailUsuario
+        ) THEN 1 ELSE 0 END AS BIT) AS UsuarioLike
       FROM [CatalogoDatos].[ConsultasGuardadas] c
       LEFT JOIN [CatalogoDatos].[ConsultaLikes] l ON c.ID = l.ConsultaID
     `;

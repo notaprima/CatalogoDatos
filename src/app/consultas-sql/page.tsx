@@ -141,22 +141,42 @@ export default function ConsultasSQLPage() {
       if (response.ok) {
         const data = await response.json();
         
-        // Actualizar el estado local de las consultas
-        setConsultasGuardadas(prev => 
-          prev.map(c => c.ID === consultaId 
+        // Actualizar el estado local de las consultas y reordenar por likes
+        setConsultasGuardadas(prev => {
+          const actualizadas = prev.map(c => c.ID === consultaId 
             ? { ...c, TotalLikes: data.totalLikes, UsuarioLike: data.usuarioLike }
             : c
-          )
-        );
+          );
+          
+          // Ordenar por TotalLikes descendente, luego por fecha
+          return actualizadas.sort((a, b) => {
+            const likesA = a.TotalLikes || 0;
+            const likesB = b.TotalLikes || 0;
+            if (likesB !== likesA) {
+              return likesB - likesA;
+            }
+            return new Date(b.FechaCreacion).getTime() - new Date(a.FechaCreacion).getTime();
+          });
+        });
 
         // Actualizar resultados de búsqueda si existen
         if (resultadosBusqueda.length > 0) {
-          setResultadosBusqueda(prev => 
-            prev.map(c => c.ID === consultaId 
+          setResultadosBusqueda(prev => {
+            const actualizados = prev.map(c => c.ID === consultaId 
               ? { ...c, TotalLikes: data.totalLikes, UsuarioLike: data.usuarioLike }
               : c
-            )
-          );
+            );
+            
+            // Ordenar igual que las consultas guardadas
+            return actualizados.sort((a, b) => {
+              const likesA = a.TotalLikes || 0;
+              const likesB = b.TotalLikes || 0;
+              if (likesB !== likesA) {
+                return likesB - likesA;
+              }
+              return new Date(b.FechaCreacion).getTime() - new Date(a.FechaCreacion).getTime();
+            });
+          });
         }
       }
     } catch (error) {
@@ -215,40 +235,60 @@ export default function ConsultasSQLPage() {
         throw new Error(data.details || data.error);
       }
       
-      // Extraer SQL si existe en la respuesta (múltiples formatos)
-      let sqlGenerado = '';
+      // Usar el sqlGenerado que viene del API si existe, sino intentar extraer
+      let sqlGenerado = data.sqlGenerado || '';
       
-      // Intentar primero con ```sql
-      let sqlMatch = data.respuesta.match(/```sql\s*\n([\s\S]*?)```/);
-      if (sqlMatch) {
-        sqlGenerado = sqlMatch[1].trim();
-      } else {
-        // Intentar con ``` sin especificar lenguaje
-        sqlMatch = data.respuesta.match(/```\s*\n([\s\S]*?)```/);
+      // Si no vino del API, intentar extraerlo del texto (backward compatibility)
+      if (!sqlGenerado) {
+        // Intentar primero con ```sql
+        let sqlMatch = data.respuesta.match(/```sql\s*\n([\s\S]*?)```/);
         if (sqlMatch) {
-          const codigo = sqlMatch[1].trim();
-          // Verificar si parece SQL
-          if (/SELECT|INSERT|UPDATE|DELETE|CREATE|WITH/i.test(codigo)) {
-            sqlGenerado = codigo;
+          sqlGenerado = sqlMatch[1].trim();
+        } else {
+          // Intentar con ``` sin especificar lenguaje
+          sqlMatch = data.respuesta.match(/```\s*\n([\s\S]*?)```/);
+          if (sqlMatch) {
+            const codigo = sqlMatch[1].trim();
+            // Verificar si parece SQL
+            if (/SELECT|INSERT|UPDATE|DELETE|CREATE|WITH/i.test(codigo)) {
+              sqlGenerado = codigo;
+            }
           }
         }
       }
 
       console.log('📝 Respuesta del asistente:', data.respuesta);
-      console.log('🔍 SQL detectado:', sqlGenerado || 'No se detectó SQL');
+      console.log('🔍 SQL del API:', data.sqlGenerado);
+      console.log('🔍 SQL final detectado:', sqlGenerado || 'No se detectó SQL');
+
+      // Procesar el contenido de la respuesta
+      let contenidoConSQL = data.respuesta;
+      
+      // Remover TODAS las líneas que empiecen con SQL: (para no duplicar ni mostrar en texto plano)
+      contenidoConSQL = contenidoConSQL.replace(/^SQL:.+$/gm, '').trim();
+      contenidoConSQL = contenidoConSQL.replace(/\n{3,}/g, '\n\n'); // Limpiar múltiples saltos de línea
+      
+      // Si ya tiene un bloque ```sql, no hacer nada más
+      const yaTieneBloqueSql = /```sql[\s\S]*?```/.test(contenidoConSQL);
+      
+      // Si hay SQL generado y NO tiene bloque, agregarlo
+      if (sqlGenerado && !yaTieneBloqueSql) {
+        contenidoConSQL += `\n\n\`\`\`sql\n${sqlGenerado}\n\`\`\``;
+        setSqlActual(sqlGenerado);
+        console.log('✅ SQL agregado al contenido del mensaje');
+      } else if (sqlGenerado) {
+        setSqlActual(sqlGenerado);
+        console.log('✅ SQL ya estaba en el contenido');
+      }
 
       const respuestaMensaje: Mensaje = {
         rol: 'asistente',
-        contenido: data.respuesta,
+        contenido: contenidoConSQL,
         timestamp: new Date().toLocaleTimeString('es-ES'),
         sqlGenerado: sqlGenerado
       };
 
       setMensajes(prev => [...prev, respuestaMensaje]);
-      
-      if (sqlGenerado) {
-        setSqlActual(sqlGenerado);
-      }
 
     } catch (error) {
       console.error('Error enviando mensaje:', error);
@@ -485,6 +525,64 @@ export default function ConsultasSQLPage() {
     navigator.clipboard.writeText(codigo);
   };
 
+  const formatearNumero = (valor: any): string => {
+    // Si no es un número, devolver el valor original como string
+    if (valor === null || valor === undefined) return '';
+    
+    const num = Number(valor);
+    if (isNaN(num)) return String(valor);
+    
+    // Formatear con 2 decimales, punto para miles y coma para decimales (formato europeo)
+    return num.toLocaleString('es-ES', {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2
+    });
+  };
+
+  const esColumnaAgregada = (nombreColumna: string, sqlQuery: string): boolean => {
+    // Detectar si la columna es resultado de una función de agregación
+    const columnaSinEspacios = nombreColumna.trim();
+    
+    // Patrones comunes de columnas agregadas
+    const patronesAgregacion = [
+      /^(sum|total|suma)_/i,
+      /^(count|contador|cantidad)_/i,
+      /^(avg|promedio|media)_/i,
+      /^(min|minimo|mínimo)_/i,
+      /^(max|maximo|máximo)_/i,
+      /_(sum|total|suma)$/i,
+      /_(count|cantidad)$/i,
+      /_(avg|promedio)$/i,
+      /_(min|minimo)$/i,
+      /_(max|maximo)$/i,
+      /^Total/i,
+      /^Sum/i,
+      /^Count/i,
+      /^Avg/i,
+      /^Promedio/i
+    ];
+    
+    // Verificar si el nombre de columna contiene indicadores de agregación
+    if (patronesAgregacion.some(patron => patron.test(columnaSinEspacios))) {
+      return true;
+    }
+    
+    // Buscar en el SQL si esta columna aparece con funciones de agregación
+    const sqlUpper = sqlQuery.toUpperCase();
+    const columnaUpper = columnaSinEspacios.toUpperCase();
+    const funcionesAgregacion = ['SUM(', 'COUNT(', 'AVG(', 'MIN(', 'MAX('];
+    
+    // Verificar si aparece como alias de una función de agregación
+    for (const funcion of funcionesAgregacion) {
+      const regex = new RegExp(`${funcion}[^)]+\)\s+AS\s+\[?${columnaUpper.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\]?`, 'i');
+      if (regex.test(sqlQuery)) {
+        return true;
+      }
+    }
+    
+    return false;
+  };
+
   const formatearContenido = (contenido: string, sqlGenerado?: string) => {
     // Log para debugging
     console.log('🎨 Formateando contenido:', contenido.substring(0, 100) + '...');
@@ -500,9 +598,9 @@ export default function ConsultasSQLPage() {
     });
     
     return partes.map((parte, idx) => {
-      // Detectar bloques ```sql
+      // Detectar bloques ```sql (con espacios en blanco opcionales)
       if (parte.startsWith('```sql')) {
-        const codigo = parte.replace(/```sql\s*\n?/, '').replace(/```\s*$/, '').trim();
+        const codigo = parte.replace(/```sql[\s\n]*/, '').replace(/[\s\n]*```$/, '').trim();
         console.log('✅ Renderizando bloque SQL:', codigo.substring(0, 50) + '...');
         return (
           <div key={idx} className="my-4 bg-gradient-to-br from-gray-900 to-gray-800 rounded-xl shadow-lg border border-gray-700 overflow-hidden">
@@ -544,7 +642,7 @@ export default function ConsultasSQLPage() {
       
       // Detectar bloques ``` genéricos que podrían ser SQL
       else if (parte.startsWith('```')) {
-        const codigo = parte.replace(/```\s*\n?/, '').replace(/```\s*$/, '').trim();
+        const codigo = parte.replace(/```[\s\n]*/, '').replace(/[\s\n]*```$/, '').trim();
         const esSQL = /SELECT|INSERT|UPDATE|DELETE|CREATE|WITH|FROM|WHERE/i.test(codigo);
         
         if (esSQL) {
@@ -939,13 +1037,37 @@ export default function ConsultasSQLPage() {
                             key={idx}
                             className="border-b border-gray-100 hover:bg-gray-50 transition-colors"
                           >
-                            {resultadoSQL.columnas.map((col) => (
-                              <td key={col} className="px-4 py-3 text-gray-800">
-                                {fila[col] === null || fila[col] === undefined
-                                  ? <span className="text-gray-400 italic">NULL</span>
-                                  : String(fila[col])}
-                              </td>
-                            ))}
+                            {resultadoSQL.columnas.map((col) => {
+                              const valor = fila[col];
+                              
+                              // Verificar si es NULL
+                              if (valor === null || valor === undefined) {
+                                return (
+                                  <td key={col} className="px-4 py-3 text-gray-800">
+                                    <span className="text-gray-400 italic">NULL</span>
+                                  </td>
+                                );
+                              }
+                              
+                              // Intentar convertir a número
+                              const num = Number(valor);
+                              const esNumero = !isNaN(num) && typeof valor !== 'boolean';
+                              const esAgregada = esColumnaAgregada(col, sqlActual);
+                              
+                              // Solo formatear si es número Y columna agregada
+                              const debeFormatear = esNumero && esAgregada;
+                              
+                              return (
+                                <td 
+                                  key={col} 
+                                  className={`px-4 py-3 ${
+                                    debeFormatear ? 'text-right text-blue-700 font-mono font-semibold' : 'text-gray-800'
+                                  }`}
+                                >
+                                  {debeFormatear ? formatearNumero(valor) : String(valor)}
+                                </td>
+                              );
+                            })}
                           </tr>
                         ))}
                       </tbody>

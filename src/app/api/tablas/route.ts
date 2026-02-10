@@ -1,10 +1,64 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getConnection } from '@/lib/db';
 import { Tabla } from '@/types';
+import { jwtVerify } from 'jose';
+import sql from 'mssql';
 
-// GET - Obtener todas las tablas o buscar
+// Tipo para el payload del JWT extendido
+interface UserPayload {
+  email?: string;
+  role?: string;
+  areasNegocio?: string[];
+  [key: string]: any;
+}
+
+// Función para obtener el usuario y sus áreas de negocio del JWT
+async function obtenerUsuario(request: NextRequest): Promise<UserPayload | null> {
+  try {
+    const token = request.cookies.get('auth-token')?.value;
+    if (!token) return null;
+
+    const secret = new TextEncoder().encode(process.env.JWT_SECRET);
+    const { payload } = await jwtVerify(token, secret);
+    
+    // Obtener áreas de negocio del usuario
+    if (payload.email) {
+      const pool = await getConnection();
+      const result = await pool.request()
+        .input('email', sql.NVarChar(255), payload.email as string)
+        .query(`
+          SELECT u.ID, u.Usuario, u.Email, u.Rol, 
+                 STRING_AGG(uan.AreaNegocio, ',') as AreasNegocio
+          FROM [CatalogoDatos].[Usuarios] u
+          LEFT JOIN [CatalogoDatos].[UsuariosAreasNegocio] uan ON u.ID = uan.UsuarioID
+          WHERE u.Email = @email AND u.Activo = 1
+          GROUP BY u.ID, u.Usuario, u.Email, u.Rol
+        `);
+      
+      if (result.recordset.length > 0) {
+        const user = result.recordset[0];
+        return {
+          email: payload.email as string,
+          role: user.Rol,
+          areasNegocio: user.AreasNegocio ? user.AreasNegocio.split(',') : []
+        };
+      }
+    }
+    
+    return payload as UserPayload;
+  } catch (error) {
+    console.error('Error obteniendo usuario:', error);
+    return null;
+  }
+}
+
+// GET - Obtener todas las tablas o buscar (con filtro de seguridad por área de negocio)
 export async function GET(request: NextRequest) {
   try {
+    const usuario = await obtenerUsuario(request);
+    const esAdmin = usuario?.role === 'Administrador';
+    const areasUsuario = (usuario as any)?.areasNegocio || [];
+    
     const searchParams = request.nextUrl.searchParams;
     const busqueda = searchParams.get('busqueda') || '';
     const esquema = searchParams.get('esquema') || '';
@@ -25,6 +79,17 @@ export async function GET(request: NextRequest) {
     `;
     
     const request_db = pool.request();
+    
+    // SEGURIDAD: Filtrar por áreas de negocio del usuario (excepto admin)
+    if (!esAdmin && areasUsuario.length > 0) {
+      // Usuario solo ve: sus áreas asignadas + tablas marcadas como 'Todos' + tablas sin área (NULL)
+      const areaConditions = areasUsuario.map((area: string, index: number) => {
+        request_db.input(`area${index}`, sql.NVarChar(100), area);
+        return `AreaNegocio = @area${index}`;
+      }).join(' OR ');
+      
+      query += ` AND (${areaConditions} OR AreaNegocio = 'Todos' OR AreaNegocio IS NULL)`;
+    }
     
     if (busqueda) {
       query += ` AND (Nombre LIKE @busqueda OR Descripcion LIKE @busqueda OR Explicacion LIKE @busqueda)`;
@@ -53,7 +118,11 @@ export async function GET(request: NextRequest) {
     
     query += ` ORDER BY Esquema, Nombre`;
     
+    console.log('🔒 Usuario:', usuario?.email, '| Admin:', esAdmin, '| Áreas:', areasUsuario);
+    
     const result = await request_db.query(query);
+    
+    console.log('📊 Tablas retornadas:', result.recordset.length);
     
     return NextResponse.json(result.recordset);
   } catch (error) {

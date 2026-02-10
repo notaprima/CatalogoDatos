@@ -32,10 +32,12 @@ interface FilterPanelProps {
   selectedCategoria: string;
   selectedTipoTabla: string;
   selectedAreaNegocio: string;
+  selectedDatosSensibles: string;
   onEsquemaChange: (esquema: string) => void;
   onCategoriaChange: (categoria: string) => void;
   onTipoTablaChange: (tipoTabla: string) => void;
   onAreaNegocioChange: (areaNegocio: string) => void;
+  onDatosSensiblesChange: (datosSensibles: string) => void;
   onClearFilters: () => void;
 }
 
@@ -48,10 +50,12 @@ export default function FilterPanel({
   selectedCategoria,
   selectedTipoTabla,
   selectedAreaNegocio,
+  selectedDatosSensibles,
   onEsquemaChange,
   onCategoriaChange,
   onTipoTablaChange,
   onAreaNegocioChange,
+  onDatosSensiblesChange,
   onClearFilters
 }: FilterPanelProps) {
   const [esquemasOpen, setEsquemasOpen] = useState(true);

@@ -110,7 +110,7 @@ export async function GET(
     const relacionesNivel2: any[] = [];
     const tablasNivel2 = new Set<string>();
     
-    for (const tablaNivel1 of tablasNivel1) {
+    for (const tablaNivel1 of Array.from(tablasNivel1)) {
       const tableId = tablaIdMap.get(tablaNivel1);
       if (!tableId) continue;
 
@@ -182,7 +182,7 @@ export async function GET(
     // Obtener columnas de todas las tablas relacionadas
     const columnasMap: { [key: string]: any[] } = {};
     
-    for (const [tablaKey, tableId] of tablasRelacionadasMap.entries()) {
+    for (const [tablaKey, tableId] of Array.from(tablasRelacionadasMap.entries())) {
       if (tableId === 0) continue; // Skip si no encontramos el ID
 
       const columnasResult = await pool.request()

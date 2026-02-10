@@ -6,62 +6,145 @@ interface Mensaje {
   rol: 'usuario' | 'asistente';
   contenido: string;
   timestamp: string;
+  sqlGenerado?: string;
 }
 
-// Función para formatear la respuesta del asistente
+// Función para copiar código al portapapeles
+function copiarCodigo(codigo: string) {
+  navigator.clipboard.writeText(codigo);
+}
+
+// Función para formatear la respuesta del asistente con soporte para bloques SQL
 function formatearRespuesta(texto: string) {
-  const lineas = texto.split('\n');
-  const elementos: JSX.Element[] = [];
+  // Regex para detectar bloques de código SQL
+  const partes = texto.split(/(```sql[\s\S]*?```|```[\s\S]*?```|\*\*[^\*]+?\*\*)/g);
   
-  lineas.forEach((linea, index) => {
-    const lineaTrim = linea.trim();
+  return partes.map((parte, idx) => {
+    // Detectar bloques ```sql (con espacios en blanco opcionales)
+    if (parte.startsWith('```sql')) {
+      const codigo = parte.replace(/```sql[\s\n]*/, '').replace(/[\s\n]*```$/, '').trim();
+      return (
+        <div key={idx} className="my-3 bg-gradient-to-br from-gray-900 to-gray-800 rounded-lg shadow-lg border border-gray-700 overflow-hidden">
+          <div className="bg-gradient-to-r from-green-600 to-emerald-600 px-3 py-2 flex items-center justify-between">
+            <span className="text-xs font-semibold text-white flex items-center">
+              <svg className="w-3 h-3 mr-1.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 7v10c0 2.21 3.582 4 8 4s8-1.79 8-4V7M4 7c0 2.21 3.582 4 8 4s8-1.79 8-4M4 7c0-2.21 3.582-4 8-4s8 1.79 8 4m0 5c0 2.21-3.582 4-8 4s-8-1.79-8-4" />
+              </svg>
+              SQL Query
+            </span>
+            <button
+              onClick={() => copiarCodigo(codigo)}
+              className="text-xs bg-white/20 hover:bg-white/30 text-white px-2 py-1 rounded transition-colors flex items-center gap-1"
+              title="Copiar código"
+            >
+              <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
+              </svg>
+              Copiar
+            </button>
+          </div>
+          <div className="p-3 overflow-x-auto">
+            <pre className="text-xs text-green-400 font-mono leading-relaxed">{codigo}</pre>
+          </div>
+        </div>
+      );
+    } 
     
-    if (!lineaTrim) {
-      // Línea vacía - espacio
-      elementos.push(<div key={index} className="h-2"></div>);
-    } else if (lineaTrim.startsWith('TABLA:')) {
-      // Nombre de tabla con icono
-      const nombreTabla = lineaTrim.replace('TABLA:', '').trim();
-      elementos.push(
-        <div key={index} className="flex items-center gap-2 bg-blue-50 border-l-4 border-blue-500 px-3 py-2 rounded my-2">
-          <svg className="w-5 h-5 text-blue-600 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z" />
-          </svg>
-          <span className="font-semibold text-blue-900">{nombreTabla}</span>
-        </div>
-      );
-    } else if (lineaTrim.startsWith('- ')) {
-      // Item de lista con bullet
-      const contenido = lineaTrim.substring(2);
-      const [nombre, ...descripcionParts] = contenido.split(':');
-      const descripcion = descripcionParts.join(':').trim();
+    // Detectar bloques ``` genéricos que podrían ser SQL
+    else if (parte.startsWith('```')) {
+      const codigo = parte.replace(/```[\s\n]*/, '').replace(/[\s\n]*```$/, '').trim();
+      const esSQL = /SELECT|INSERT|UPDATE|DELETE|CREATE|WITH|FROM|WHERE/i.test(codigo);
       
-      elementos.push(
-        <div key={index} className="flex gap-2 ml-4 my-1">
-          <span className="text-blue-500 flex-shrink-0">•</span>
-          <span className="text-gray-900">
-            {descripcion ? (
-              <>
-                <span className="font-medium">{nombre.trim()}</span>
-                <span className="text-gray-700">: {descripcion}</span>
-              </>
-            ) : (
-              nombre.trim()
-            )}
-          </span>
+      if (esSQL) {
+        return (
+          <div key={idx} className="my-3 bg-gradient-to-br from-gray-900 to-gray-800 rounded-lg shadow-lg border border-gray-700 overflow-hidden">
+            <div className="bg-gradient-to-r from-green-600 to-emerald-600 px-3 py-2 flex items-center justify-between">
+              <span className="text-xs font-semibold text-white flex items-center">
+                <svg className="w-3 h-3 mr-1.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 7v10c0 2.21 3.582 4 8 4s8-1.79 8-4V7M4 7c0 2.21 3.582 4 8 4s8-1.79 8-4M4 7c0-2.21 3.582-4 8-4s8 1.79 8 4m0 5c0 2.21-3.582 4-8 4s-8-1.79-8-4" />
+                </svg>
+                SQL Query
+              </span>
+              <button
+                onClick={() => copiarCodigo(codigo)}
+                className="text-xs bg-white/20 hover:bg-white/30 text-white px-2 py-1 rounded transition-colors flex items-center gap-1"
+                title="Copiar código"
+              >
+                <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
+                </svg>
+                Copiar
+              </button>
+            </div>
+            <div className="p-3 overflow-x-auto">
+              <pre className="text-xs text-green-400 font-mono leading-relaxed">{codigo}</pre>
+            </div>
+          </div>
+        );
+      } else {
+        // Código no-SQL
+        return (
+          <div key={idx} className="my-2 bg-gray-900 rounded-lg p-3 overflow-x-auto border border-gray-700">
+            <div className="flex items-center justify-between mb-2">
+              <span className="text-xs text-gray-400">Código</span>
+              <button
+                onClick={() => copiarCodigo(codigo)}
+                className="text-xs text-gray-400 hover:text-white transition-colors"
+              >
+                <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
+                </svg>
+              </button>
+            </div>
+            <pre className="text-xs text-gray-300 font-mono">{codigo}</pre>
+          </div>
+        );
+      } 
+    }
+    
+    // Detectar texto en negrita
+    else if (parte.startsWith('**') && parte.endsWith('**')) {
+      const texto = parte.replace(/\*\*/g, '');
+      return <strong key={idx} className="font-semibold text-blue-600">{texto}</strong>;
+    }
+    
+    // Detectar listas con viñetas
+    else if (parte.trim().startsWith('•') || parte.trim().startsWith('-')) {
+      const lineas = parte.split('\n').filter(l => l.trim());
+      return (
+        <div key={idx} className="my-2">
+          {lineas.map((linea, i) => {
+            const contenido = linea.trim().replace(/^[•\-]\s*/, '');
+            const [titulo, ...resto] = contenido.split(':');
+            const descripcion = resto.join(':').trim();
+            
+            return (
+              <div key={i} className="flex gap-2 ml-2 my-1">
+                <span className="text-blue-500 flex-shrink-0 text-xs mt-0.5">•</span>
+                <span className="text-xs text-gray-900">
+                  {descripcion ? (
+                    <>
+                      <span className="font-medium">{titulo.trim()}</span>
+                      <span className="text-gray-700">: {descripcion}</span>
+                    </>
+                  ) : (
+                    titulo.trim()
+                  )}
+                </span>
+              </div>
+            );
+          })}
         </div>
-      );
-    } else {
-      // Texto normal
-      elementos.push(
-        <p key={index} className="text-gray-900 leading-relaxed my-1">
-          {lineaTrim}
-        </p>
       );
     }
+    
+    // Texto normal
+    return (
+      <span key={idx} className="text-xs text-gray-900 whitespace-pre-wrap">
+        {parte}
+      </span>
+    );
   });
-  
-  return elementos;
 }
 
 export default function AsistenteIA() {
@@ -104,10 +187,24 @@ export default function AsistenteIA() {
         throw new Error(data.details || data.error || `Error HTTP ${response.status}`);
       }
 
+      // Procesar el contenido de la respuesta
+      let contenidoConSQL = data.respuesta;
+      
+      // Remover TODAS las líneas que empiecen con SQL: (para no duplicar ni mostrar en texto plano)
+      contenidoConSQL = contenidoConSQL.replace(/^SQL:.+$/gm, '').trim();
+      contenidoConSQL = contenidoConSQL.replace(/\n{3,}/g, '\n\n'); // Limpiar múltiples saltos de línea
+      
+      // Si hay SQL generado y NO tiene bloque ```sql, agregarlo
+      const yaTieneBloqueSql = /```sql[\s\S]*?```/.test(contenidoConSQL);
+      if (data.sqlGenerado && !yaTieneBloqueSql) {
+        contenidoConSQL += `\n\n\`\`\`sql\n${data.sqlGenerado}\n\`\`\``;
+      }
+
       const mensajeAsistente: Mensaje = {
         rol: 'asistente',
-        contenido: data.respuesta,
-        timestamp: data.timestamp
+        contenido: contenidoConSQL,
+        timestamp: data.timestamp,
+        sqlGenerado: data.sqlGenerado
       };
 
       setMensajes(prev => [...prev, mensajeAsistente]);

@@ -6,11 +6,15 @@ export async function GET(request: NextRequest) {
   try {
     const pool = await getConnection();
     const result = await pool.request().query(`
-      SELECT Id as id, Nombre as nombre, Descripcion as descripcion
+      SELECT 
+        Id as id, 
+        Nombre as AreaNegocio, 
+        Descripcion as descripcion
       FROM [CatalogoDatos].[CatalogoAreasNegocio]
       ORDER BY Nombre
     `);
 
+    console.log('Áreas de negocio encontradas:', result.recordset.length);
     return NextResponse.json(result.recordset);
   } catch (error) {
     console.error('Error al obtener áreas de negocio:', error);

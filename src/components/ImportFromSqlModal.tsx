@@ -83,7 +83,7 @@ export default function ImportFromSqlModal({ isOpen, onClose, onImport }: Import
       const response = await fetch('/api/tablas');
       if (response.ok) {
         const tablas = await response.json();
-        const importadas = new Set(
+        const importadas = new Set<string>(
           tablas.map((t: any) => `${t.esquema}.${t.nombre}`)
         );
         setTablasImportadas(importadas);

@@ -19,6 +19,7 @@ export interface Tabla {
   categoria?: string;
   tipoTabla?: TipoTabla;
   areaNegocio?: AreaNegocio;
+  datosSensibles?: boolean;
   datosEjemplo?: string;
   fechaCreacion?: Date;
   fechaActualizacion?: Date;

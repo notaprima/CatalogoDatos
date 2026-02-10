@@ -93,7 +93,12 @@ export default function GestionUsuariosPage() {
       const response = await fetch('/api/areas-negocio');
       if (response.ok) {
         const data = await response.json();
-        setAreasNegocioDisponibles(data.map((a: any) => a.AreaNegocio).filter((a: string) => a));
+        console.log('Áreas de negocio recibidas:', data);
+        const areas = data.map((a: any) => a.AreaNegocio).filter((a: string) => a);
+        console.log('Áreas procesadas:', areas);
+        setAreasNegocioDisponibles(areas);
+      } else {
+        console.error('Error en respuesta:', response.status);
       }
     } catch (error) {
       console.error('Error cargando áreas de negocio:', error);

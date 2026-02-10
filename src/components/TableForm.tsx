@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { X, Save, Plus, Download, Settings } from 'lucide-react';
-import { Tabla, TIPOS_TABLA, AREAS_NEGOCIO } from '@/types';
+import { Tabla, TIPOS_TABLA, AREAS_NEGOCIO, TipoTabla, AreaNegocio as AreaNegocioType } from '@/types';
 import ImportFromSqlModal from './ImportFromSqlModal';
 
 interface Categoria {
@@ -222,8 +222,8 @@ export default function TableForm({ tabla, onSave, onClose }: TableFormProps) {
       esquema: data.esquema,
       descripcion: data.descripcion || formData.descripcion,
       explicacion: data.explicacion || formData.explicacion,
-      tipoTabla: data.tipoTabla || formData.tipoTabla,
-      areaNegocio: data.areaNegocio || formData.areaNegocio,
+      tipoTabla: (data.tipoTabla as TipoTabla) || formData.tipoTabla,
+      areaNegocio: (data.areaNegocio as AreaNegocioType) || formData.areaNegocio,
       categoria: data.categoria || formData.categoria,
       datosEjemplo: data.datosEjemplo || formData.datosEjemplo
     });
