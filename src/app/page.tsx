@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect, useCallback } from 'react';
-import { Plus, Database, Loader2, LayoutGrid, List } from 'lucide-react';
+import { Plus, Database, Loader2, LayoutGrid, List, LogOut, Terminal, Users } from 'lucide-react';
 import SearchBar from '@/components/SearchBar';
 import FilterPanel from '@/components/FilterPanel';
 import TableCard from '@/components/TableCard';
@@ -9,12 +9,14 @@ import TableForm from '@/components/TableForm';
 import ConfirmDialog from '@/components/ConfirmDialog';
 import AsistenteIA from '@/components/AsistenteIA';
 import { Tabla } from '@/types';
+import { useAuth } from '@/contexts/AuthContext';
 
 type VistaTabla = 'cards' | 'lista';
-type OrdenColumna = 'nombre' | 'esquema' | 'categoria' | 'tipoTabla' | 'areaNegocio';
+type OrdenColumna = 'nombre' | 'esquema' | 'categoria' | 'tipoTabla' | 'areaNegocio' | 'datosSensibles';
 type DireccionOrden = 'asc' | 'desc';
 
 export default function Home() {
+  const { user, logout } = useAuth();
   const [tablas, setTablas] = useState<Tabla[]>([]);
   const [filtros, setFiltros] = useState<{ esquemas: string[]; categorias: string[]; tiposTabla: string[]; areasNegocio: string[] }>({
     esquemas: [],
@@ -27,6 +29,7 @@ export default function Home() {
   const [selectedCategoria, setSelectedCategoria] = useState('');
   const [selectedTipoTabla, setSelectedTipoTabla] = useState('');
   const [selectedAreaNegocio, setSelectedAreaNegocio] = useState('');
+  const [selectedDatosSensibles, setSelectedDatosSensibles] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [vistaActual, setVistaActual] = useState<VistaTabla>('cards');
@@ -63,6 +66,7 @@ export default function Home() {
       if (selectedCategoria) params.append('categoria', selectedCategoria);
       if (selectedTipoTabla) params.append('tipoTabla', selectedTipoTabla);
       if (selectedAreaNegocio) params.append('areaNegocio', selectedAreaNegocio);
+      if (selectedDatosSensibles) params.append('datosSensibles', selectedDatosSensibles);
 
       const response = await fetch(`/api/tablas?${params.toString()}`);
       
@@ -71,13 +75,19 @@ export default function Home() {
       }
       
       const data = await response.json();
-      setTablas(data);
+      
+      // Deduplicar por ID antes de establecer el estado
+      const tablasUnicas = Array.from(
+        new Map(data.map((tabla: Tabla) => [tabla.id, tabla])).values()
+      ) as Tabla[];
+      
+      setTablas(tablasUnicas);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Error desconocido');
     } finally {
       setLoading(false);
     }
-  }, [busqueda, selectedEsquema, selectedCategoria, selectedTipoTabla, selectedAreaNegocio]);
+  }, [busqueda, selectedEsquema, selectedCategoria, selectedTipoTabla, selectedAreaNegocio, selectedDatosSensibles]);
 
   useEffect(() => {
     loadFiltros();
@@ -89,7 +99,8 @@ export default function Home() {
     }, 300);
 
     return () => clearTimeout(debounceTimer);
-  }, [loadTablas]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [busqueda, selectedEsquema, selectedCategoria, selectedTipoTabla, selectedAreaNegocio, selectedDatosSensibles]);
 
   // Crear o actualizar tabla
   const handleSaveTabla = async (tabla: Tabla) => {
@@ -179,6 +190,7 @@ export default function Home() {
     setSelectedCategoria('');
     setSelectedTipoTabla('');
     setSelectedAreaNegocio('');
+    setSelectedDatosSensibles('');
   };
 
   const handleOrdenar = (columna: OrdenColumna) => {
@@ -215,6 +227,10 @@ export default function Home() {
         valorA = (a.areaNegocio || '').toLowerCase();
         valorB = (b.areaNegocio || '').toLowerCase();
         break;
+      case 'datosSensibles':
+        valorA = a.datosSensibles ? '1' : '0';
+        valorB = b.datosSensibles ? '1' : '0';
+        break;
     }
 
     if (valorA < valorB) return direccionOrden === 'asc' ? -1 : 1;
@@ -236,6 +252,28 @@ export default function Home() {
               </div>
             </div>
             <div className="flex items-center gap-3">
+              {/* Botón de gestión de usuarios (solo para admin) */}
+              {user && user.role === 'Administrador' && (
+                <button
+                  onClick={() => window.location.href = '/usuarios'}
+                  className="px-3 py-2 text-purple-700 hover:bg-purple-50 border border-purple-300 rounded-lg transition-colors flex items-center gap-2"
+                  title="Gestión de usuarios"
+                >
+                  <Users className="h-4 w-4" />
+                  <span className="text-sm hidden sm:inline">Usuarios</span>
+                </button>
+              )}
+              {/* Botón de logout */}
+              {user && (
+                <button
+                  onClick={logout}
+                  className="px-3 py-2 text-gray-700 hover:bg-gray-100 rounded-lg transition-colors flex items-center gap-2"
+                  title="Cerrar sesión"
+                >
+                  <LogOut className="h-4 w-4" />
+                  <span className="text-sm hidden sm:inline">Cerrar sesión</span>
+                </button>
+              )}
               {/* Botones de cambio de vista */}
               <div className="flex items-center border border-gray-300 rounded-lg overflow-hidden">
                 <button
@@ -263,6 +301,15 @@ export default function Home() {
                   <span className="text-sm">Lista</span>
                 </button>
               </div>
+              <button
+                onClick={() => window.location.href = '/consultas-sql'}
+                className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg 
+                           transition-colors flex items-center gap-2"
+                title="Ir a ejecutor de consultas SQL"
+              >
+                <Terminal className="h-4 w-4" />
+                Consultas SQL
+              </button>
               <button
                 onClick={() => {
                   setEditingTabla(undefined);
@@ -302,10 +349,12 @@ export default function Home() {
               selectedCategoria={selectedCategoria}
               selectedTipoTabla={selectedTipoTabla}
               selectedAreaNegocio={selectedAreaNegocio}
+              selectedDatosSensibles={selectedDatosSensibles}
               onEsquemaChange={setSelectedEsquema}
               onCategoriaChange={setSelectedCategoria}
               onTipoTablaChange={setSelectedTipoTabla}
               onAreaNegocioChange={setSelectedAreaNegocio}
+              onDatosSensiblesChange={setSelectedDatosSensibles}
               onClearFilters={handleClearFilters}
             />
           </aside>
@@ -418,6 +467,17 @@ export default function Home() {
                           )}
                         </div>
                       </th>
+                      <th 
+                        onClick={() => handleOrdenar('datosSensibles')}
+                        className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider cursor-pointer hover:bg-gray-100 select-none"
+                      >
+                        <div className="flex items-center gap-1">
+                          Datos Sensibles
+                          {ordenColumna === 'datosSensibles' && (
+                            <span>{direccionOrden === 'asc' ? '↑' : '↓'}</span>
+                          )}
+                        </div>
+                      </th>
                     </tr>
                   </thead>
                   <tbody className="bg-white divide-y divide-gray-200">
@@ -441,6 +501,17 @@ export default function Home() {
                         </td>
                         <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-500">
                           {tabla.areaNegocio || '-'}
+                        </td>
+                        <td className="px-4 py-3 whitespace-nowrap text-sm">
+                          {tabla.datosSensibles ? (
+                            <span className="px-2 py-1 text-xs rounded-full font-medium bg-red-100 text-red-800">
+                              Sí
+                            </span>
+                          ) : (
+                            <span className="px-2 py-1 text-xs rounded-full font-medium bg-green-100 text-green-800">
+                              No
+                            </span>
+                          )}
                         </td>
                       </tr>
                     ))}
